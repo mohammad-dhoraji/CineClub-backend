@@ -1,0 +1,310 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum MediaType {
+  MOVIE
+  TV
+}
+
+enum NotificationType {
+  FOLLOW
+  LIKE_REVIEW
+  COMMENT_REVIEW
+  SYSTEM
+}
+
+enum ReportType {
+  REVIEW
+  COMMENT
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+model Profile {
+  id                String         @id @db.Uuid
+  username          String         @unique
+  email             String         @unique
+  avatarUrl         String?        @map("avatar_url")
+  bio               String?
+  favGenres         String[]       @default([]) @map("fav_genres")
+  isPrivate         Boolean        @default(false) @map("is_private")
+  notifyPrefs       Json?          @map("notify_prefs")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  reviews           Review[]
+  comments          ReviewComment[]
+  likes             ReviewLike[]
+  watchlists        Watchlist[]
+  diaryEntries      DiaryEntry[]
+  watchedList       WatchedHistory[]
+  customLists       CustomList[]
+  reports           Report[]
+  auditLogs         AuditLog[]
+  favorites         FavoriteMovie[]
+  topPicks          TopPick[]
+
+  followers         Follow[]       @relation("Following")
+  following         Follow[]       @relation("Follower")
+
+  notifications     Notification[] @relation("NotificationRecipient")
+  notificationsSent Notification[] @relation("NotificationSender")
+
+  @@map("profiles")
+}
+
+model Follow {
+  followerId  String   @db.Uuid @map("follower_id")
+  followingId String   @db.Uuid @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower    Profile  @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   Profile  @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Review {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @db.Uuid @map("user_id")
+  tmdbId      Int             @map("tmdb_id")
+  mediaType   MediaType       @default(MOVIE) @map("media_type")
+  rating      Float
+  content     String          @db.Text
+  isSpoiler   Boolean         @default(false) @map("is_spoiler")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  deletedAt   DateTime?       @map("deleted_at")
+
+  user        Profile         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments    ReviewComment[]
+  likes       ReviewLike[]
+
+  @@index([userId])
+  @@index([tmdbId, mediaType])
+  @@map("reviews")
+}
+
+model ReviewComment {
+  id        String    @id @default(uuid()) @db.Uuid
+  reviewId  String    @db.Uuid @map("review_id")
+  userId    String    @db.Uuid @map("user_id")
+  content   String    @db.Text
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  review    Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+  @@index([userId])
+  @@map("review_comments")
+}
+
+model ReviewLike {
+  reviewId  String   @db.Uuid @map("review_id")
+  userId    String   @db.Uuid @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, userId])
+  @@index([reviewId])
+  @@index([userId])
+  @@map("review_likes")
+}
+
+model Watchlist {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @db.Uuid @map("user_id")
+  name        String
+  description String?
+  isDefault   Boolean         @default(false) @map("is_default")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  user        Profile         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       WatchlistItem[]
+
+  @@index([userId])
+  @@map("watchlists")
+}
+
+model WatchlistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  watchlistId String    @db.Uuid @map("watchlist_id")
+  tmdbId      Int       @map("tmdb_id")
+  mediaType   MediaType @default(MOVIE) @map("media_type")
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  watchlist   Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+
+  @@unique([watchlistId, tmdbId, mediaType])
+  @@index([watchlistId])
+  @@map("watchlist_items")
+}
+
+model DiaryEntry {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid @map("user_id")
+  tmdbId     Int       @map("tmdb_id")
+  mediaType  MediaType @default(MOVIE) @map("media_type")
+  watchedAt  DateTime  @default(now()) @map("watched_at")
+  rating     Float?
+  notes      String?   @db.Text
+  isRewatch  Boolean   @default(false) @map("is_rewatch")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user       Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([watchedAt])
+  @@map("diary_entries")
+}
+
+model WatchedHistory {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid @map("user_id")
+  tmdbId     Int       @map("tmdb_id")
+  mediaType  MediaType @default(MOVIE) @map("media_type")
+  watchCount Int       @default(1) @map("watch_count")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user       Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tmdbId, mediaType])
+  @@index([userId])
+  @@map("watched_history")
+}
+
+model CustomList {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @db.Uuid @map("user_id")
+  name        String
+  description String?    @db.Text
+  isRanked    Boolean    @default(false) @map("is_ranked")
+  isPrivate   Boolean    @default(false) @map("is_private")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  deletedAt   DateTime?  @map("deleted_at")
+
+  user        Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       ListItem[]
+
+  @@index([userId])
+  @@map("custom_lists")
+}
+
+model ListItem {
+  id         String     @id @default(uuid()) @db.Uuid
+  listId     String     @db.Uuid @map("list_id")
+  tmdbId     Int        @map("tmdb_id")
+  mediaType  MediaType  @default(MOVIE) @map("media_type")
+  sortOrder  Int        @default(0) @map("sort_order")
+  notes      String?    @db.Text
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  list       CustomList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, tmdbId, mediaType])
+  @@index([listId])
+  @@map("list_items")
+}
+
+model FavoriteMovie {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid @map("user_id")
+  tmdbId     Int       @map("tmdb_id")
+  mediaType  MediaType @default(MOVIE) @map("media_type")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user       Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tmdbId, mediaType])
+  @@index([userId])
+  @@map("favorite_movies")
+}
+
+model TopPick {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid @map("user_id")
+  tmdbId     Int       @map("tmdb_id")
+  mediaType  MediaType @default(MOVIE) @map("media_type")
+  position   Int       @map("position")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user       Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, position])
+  @@unique([userId, tmdbId, mediaType])
+  @@index([userId])
+  @@map("top_picks")
+}
+
+model Notification {
+  id          String            @id @default(uuid()) @db.Uuid
+  recipientId String            @db.Uuid @map("recipient_id")
+  senderId    String?           @db.Uuid @map("sender_id")
+  type        NotificationType
+  title       String
+  body        String
+  entityId    String?           @map("entity_id")
+  isRead      Boolean           @default(false) @map("is_read")
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  recipient   Profile           @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  sender      Profile?          @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+model Report {
+  id          String       @id @default(uuid()) @db.Uuid
+  reporterId  String       @db.Uuid @map("reporter_id")
+  targetId    String       @map("target_id")
+  targetType  ReportType   @map("target_type")
+  reason      String       @db.Text
+  status      ReportStatus @default(PENDING)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  reporter    Profile      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("reports")
+}
+
+model AuditLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String?   @db.Uuid @map("user_id")
+  action     String
+  details    Json?
+  ipAddress  String?   @map("ip_address")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user       Profile?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}

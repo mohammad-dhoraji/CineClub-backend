@@ -1,0 +1,35 @@
+version: '3.9'
+
+services:
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: cineclub-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # CineClub Backend API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cineclub-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - '3000:3000'
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redisdata:
